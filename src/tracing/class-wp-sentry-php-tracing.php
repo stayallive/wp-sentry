@@ -3,6 +3,7 @@
 use Sentry\SentrySdk;
 use Sentry\Tracing\SpanContext;
 use Sentry\Tracing\SpanStatus;
+use Sentry\Tracing\TransactionContext;
 use Sentry\Tracing\TransactionSource;
 use function Sentry\continueTrace;
 use function Sentry\getBaggage;
@@ -35,6 +36,9 @@ final class WP_Sentry_Php_Tracing {
 
 	/** @var string|null */
 	private $transaction_name;
+
+	/** @var bool */
+	private $wp_cli_command_handled = false;
 
 	/** @var \Sentry\Tracing\Transaction|null */
 	private $transaction;
@@ -84,25 +88,9 @@ final class WP_Sentry_Php_Tracing {
 
 		$requestStartTime = $_SERVER['REQUEST_TIME_FLOAT'] ?? microtime( true );
 
-		/** @var \GuzzleHttp\Psr7\ServerRequest $request */
-		$request = $this->resolve_request_from_globals();
+		$context = $this->is_console() ? $this->create_console_context() : $this->create_request_context();
 
-		$context = continueTrace(
-			$request->getHeaderLine( 'sentry-trace' ) ?: $request->getHeaderLine( 'traceparent' ),
-			$request->getHeaderLine( 'baggage' )
-		);
-
-		$requestPath = '/' . ltrim( $request->getUri()->getPath(), '/' );
-
-		$context->setOp( 'http.server' );
-		$context->setName( $requestPath );
-		$context->setSource( TransactionSource::url() );
 		$context->setStartTimestamp( $requestStartTime );
-
-		$context->setData( [
-			'url'                 => $requestPath,
-			'http.request.method' => strtoupper( $request->getMethod() ),
-		] );
 
 		$transaction = startTransaction( $context );
 
@@ -123,17 +111,65 @@ final class WP_Sentry_Php_Tracing {
 		return true;
 	}
 
+	private function create_request_context(): TransactionContext {
+		/** @var \GuzzleHttp\Psr7\ServerRequest $request */
+		$request = $this->resolve_request_from_globals();
+
+		$context = continueTrace(
+			$request->getHeaderLine( 'sentry-trace' ) ?: $request->getHeaderLine( 'traceparent' ),
+			$request->getHeaderLine( 'baggage' )
+		);
+
+		$requestPath = '/' . ltrim( $request->getUri()->getPath(), '/' );
+
+		$context->setOp( 'http.server' );
+		$context->setName( $requestPath );
+		$context->setSource( TransactionSource::url() );
+
+		$context->setData( [
+			'url'                 => $requestPath,
+			'http.request.method' => strtoupper( $request->getMethod() ),
+		] );
+
+		return $context;
+	}
+
+	private function create_console_context(): TransactionContext {
+		// We only use the name of the command and never the arguments because they can contain passwords or personal data
+		if ( $this->is_wp_cli() ) {
+			// Not all commands are registered yet, the full name is set by `handle_wp_cli_command` when the command is started
+			$name = 'wp ' . ( WP_CLI::get_runner()->arguments[0] ?? '' );
+		} else {
+			$name = 'php ' . basename( $_SERVER['SCRIPT_NAME'] ?? '' );
+		}
+
+		$this->transaction_name = trim( $name );
+
+		$context = continueTrace( '', '' );
+
+		$context->setOp( 'console.command' );
+		$context->setName( $this->transaction_name );
+		$context->setSource( TransactionSource::task() );
+
+		return $context;
+	}
+
 	private function register_hooks(): void {
 		// Always register the features because they will also collect breadcrumbs
 		foreach ( self::FEATURES as $feature ) {
 			new $feature();
 		}
 
-		add_action( 'parse_request', [ $this, 'handle_parse_request' ] );
+		// A command can also execute queries and REST API requests, those should not change the name of the command
+		if ( ! $this->is_console() ) {
+			add_action( 'parse_request', [ $this, 'handle_parse_request' ] );
 
-		add_filter( 'rest_dispatch_request', [ $this, 'handle_rest_dispatch_request' ], 9999, 4 );
+			add_filter( 'rest_dispatch_request', [ $this, 'handle_rest_dispatch_request' ], 9999, 4 );
 
-		add_action( 'parse_query', [ $this, 'handle_parse_query' ] );
+			add_action( 'parse_query', [ $this, 'handle_parse_query' ] );
+		} elseif ( $this->is_wp_cli() ) {
+			WP_CLI::add_hook( 'before_run_command', [ $this, 'handle_wp_cli_command' ] );
+		}
 
 		if ( ! defined( 'WP_SENTRY_BROWSER_TRACE_PROPAGATION' ) || WP_SENTRY_BROWSER_TRACE_PROPAGATION ) {
 			// Why are we not using `wp_head`? Because we want to make sure we render the meta tags before the scripts are printed
@@ -145,11 +181,47 @@ final class WP_Sentry_Php_Tracing {
 			return;
 		}
 
-		add_filter( 'status_header', [ $this, 'handle_status_header' ], 9999, 2 );
+		if ( ! $this->is_console() ) {
+			add_filter( 'status_header', [ $this, 'handle_status_header' ], 9999, 2 );
+		}
 
 		add_action( 'wp_loaded', [ $this, 'handle_wp_loaded' ] );
 
 		add_action( 'shutdown', [ $this, 'handle_shutdown' ] );
+	}
+
+	public function handle_wp_cli_command( array $args ): void {
+		// A command can run other commands, we only want to use the name of the first one
+		if ( $this->wp_cli_command_handled ) {
+			return;
+		}
+
+		$this->wp_cli_command_handled = true;
+
+		$command = WP_CLI::get_runner()->find_command_to_run( $args );
+
+		// This is a string with an error message if the command does not exist
+		if ( ! is_array( $command ) ) {
+			return;
+		}
+
+		// The path contains the command and subcommands without any arguments, for example: `[ 'post', 'meta', 'list' ]`
+		$command_name = implode( ' ', $command[2] );
+
+		$this->transaction_name = "wp {$command_name}";
+
+		if ( $this->transaction === null ) {
+			return;
+		}
+
+		$this->transaction->setName( $this->transaction_name );
+
+		// This hook is not called when the command failed, we leave the status empty in that case
+		WP_CLI::add_hook( "after_invoke:{$command_name}", function () {
+			if ( $this->transaction !== null ) {
+				$this->transaction->setStatus( SpanStatus::ok() );
+			}
+		} );
 	}
 
 	public function handle_parse_request( WP $request ): void {
@@ -305,7 +377,7 @@ final class WP_Sentry_Php_Tracing {
 			return;
 		}
 
-		if ( $this->transaction->getStatus() === null ) {
+		if ( $this->transaction->getStatus() === null && ! $this->is_console() ) {
 			$this->transaction->setHttpStatus( http_response_code() );
 		}
 
@@ -316,6 +388,15 @@ final class WP_Sentry_Php_Tracing {
 
 		$this->transaction->finish();
 		$this->transaction = null;
+	}
+
+	private function is_wp_cli(): bool {
+		return defined( 'WP_CLI' ) && WP_CLI && class_exists( WP_CLI::class );
+	}
+
+	private function is_console(): bool {
+		// Some application servers handle web requests using the `cli` SAPI, those do have a request method
+		return $this->is_wp_cli() || ( PHP_SAPI === 'cli' && ! isset( $_SERVER['REQUEST_METHOD'] ) );
 	}
 
 	private function set_transaction_name( string $transaction ): void {
