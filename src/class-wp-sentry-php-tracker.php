@@ -257,6 +257,8 @@ final class WP_Sentry_Php_Tracker {
 				return $integrations;
 			},
 			'data_collection'      => $this->get_data_collection_options(),
+			// The SDK has no limit by default, a single long value (like the content of a post) can then make an event too large to be accepted by Sentry
+			'max_value_length'     => 1024,
 			'traces_sample_rate'   => defined( 'WP_SENTRY_TRACES_SAMPLE_RATE' ) ? WP_SENTRY_TRACES_SAMPLE_RATE : null,
 			'profiles_sample_rate' => defined( 'WP_SENTRY_PROFILES_SAMPLE_RATE' ) ? WP_SENTRY_PROFILES_SAMPLE_RATE : null,
 		];
@@ -292,15 +294,18 @@ final class WP_Sentry_Php_Tracker {
 	 */
 	private function get_data_collection_options(): array {
 		if ( defined( 'WP_SENTRY_SEND_DEFAULT_PII' ) && WP_SENTRY_SEND_DEFAULT_PII ) {
-			return [];
+			return [
+				// The SDK does not know about the WordPress cookies that give access to an account or a password protected post
+				'cookies' => [ 'mode' => 'denyList', 'terms' => [ 'wordpress_', 'wp-postpass_' ] ],
+			];
 		}
 
 		return [
 			'user_info'           => false,
 			'cookies'             => [ 'mode' => 'off' ],
 			'http_headers'        => [
-				// The SDK does not consider these headers sensitive but they contain the IP address of the visitor
-				'request' => [ 'mode' => 'denyList', 'terms' => [ 'x-forwarded-for', 'x-real-ip' ] ],
+				// The SDK does not consider these headers sensitive but they can contain the IP address or the name of the visitor
+				'request' => [ 'mode' => 'denyList', 'terms' => [ 'forwarded', '-ip', 'remote-', 'via', '-user' ] ],
 			],
 			'http_bodies'         => [ 'incomingRequest' ],
 			'gen_ai'              => [ 'inputs' => false, 'outputs' => false ],
@@ -331,7 +336,16 @@ final class WP_Sentry_Php_Tracker {
 		$clientBuilder->setSdkIdentifier( WP_Sentry_Version::SDK_IDENTIFIER );
 		$clientBuilder->setSdkVersion( WP_Sentry_Version::SDK_VERSION );
 
-		SentrySdk::init( $this->client = $clientBuilder->getClient() );
+		$is_first_client = $this->client === null;
+
+		$this->client = $clientBuilder->getClient();
+
+		if ( $is_first_client ) {
+			SentrySdk::init( $this->client );
+		} else {
+			// Initializing the SDK again discards the scope, the active transaction and any logs that are not sent yet
+			SentrySdk::getGlobalScope()->setClient( $this->client );
+		}
 	}
 
 	public function enabled(): bool {

@@ -1,6 +1,7 @@
 <?php
 
 use Sentry\Breadcrumb;
+use Sentry\DataCollection\HttpUrlCollector;
 use Sentry\SentrySdk;
 use Sentry\Tracing\SpanContext;
 use function Sentry\addBreadcrumb;
@@ -46,7 +47,7 @@ class WP_Sentry_Tracing_Feature_HTTP extends WP_Sentry_Tracing_Feature {
 
 			$this->handle_span_start( $method . ' ' . $partialUri, [
 				'url'                 => $partialUri,
-				'http.query'          => $fullUri->getQuery(),
+				'http.query'          => HttpUrlCollector::collectQueryString( SentrySdk::getClient()->getOptions(), $fullUri->getQuery() ) ?? '',
 				'http.fragment'       => $fullUri->getFragment(),
 				'http.request.method' => $method,
 			] );
@@ -75,7 +76,7 @@ class WP_Sentry_Tracing_Feature_HTTP extends WP_Sentry_Tracing_Feature {
 		$data        = [
 			'url'                 => $partialUri,
 			// See: https://develop.sentry.dev/sdk/performance/span-data-conventions/#http
-			'http.query'          => $fullUri->getQuery(),
+			'http.query'          => HttpUrlCollector::collectQueryString( SentrySdk::getClient()->getOptions(), $fullUri->getQuery() ) ?? '',
 			'http.fragment'       => $fullUri->getFragment(),
 			'http.request.method' => $method,
 			// @TODO: Figure out how to get the request body size

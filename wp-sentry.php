@@ -157,11 +157,14 @@ if ( ! class_exists( WP_Sentry_Version::class ) ) {
 // The `Sentry` namespace is not scoped, if something else already loaded an older and incompatible version of the
 // Sentry PHP SDK we end up with a mix of both versions which crashes the site, so it's better to not do anything
 if ( ! function_exists( 'Sentry\\configureIsolationScope' ) ) {
-	add_action( 'admin_notices', static function () { ?>
+	$sentry_incompatible_sdk_notice = static function () { ?>
 		<div class="error below-h2">
 			<p>Sentry for WordPress is not active because another plugin, theme or your site itself already loaded an older version of the Sentry PHP SDK. Version 5 or newer is required.</p>
 		</div>
-	<?php } );
+	<?php };
+
+	add_action( 'admin_notices', $sentry_incompatible_sdk_notice );
+	add_action( 'network_admin_notices', $sentry_incompatible_sdk_notice );
 
 	return;
 }

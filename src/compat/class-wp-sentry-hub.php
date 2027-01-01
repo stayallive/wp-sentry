@@ -10,6 +10,7 @@ use Sentry\Integration\IntegrationInterface;
 use Sentry\MonitorConfig;
 use Sentry\SentrySdk;
 use Sentry\Severity;
+use Sentry\State\BreadcrumbRecorder;
 use Sentry\State\HubInterface;
 use Sentry\State\Scope;
 use Sentry\Tracing\Span;
@@ -49,7 +50,7 @@ final class WP_Sentry_Hub implements HubInterface {
 	}
 
 	public function bindClient( ClientInterface $client ): void {
-		SentrySdk::getGlobalScope()->setClient( $client );
+		SentrySdk::getIsolationScope()->setClient( $client );
 	}
 
 	public function captureMessage( string $message, ?Severity $level = null, ?EventHint $hint = null ): ?EventId {
@@ -69,9 +70,9 @@ final class WP_Sentry_Hub implements HubInterface {
 	}
 
 	public function addBreadcrumb( Breadcrumb $breadcrumb ): bool {
-		SentrySdk::getIsolationScope()->addBreadcrumb( $breadcrumb );
+		$scope = SentrySdk::getIsolationScope();
 
-		return true;
+		return BreadcrumbRecorder::record( SentrySdk::getClient( $scope ), $scope, $breadcrumb );
 	}
 
 	public function captureCheckIn( string $slug, CheckInStatus $status, $duration = null, ?MonitorConfig $monitorConfig = null, ?string $checkInId = null ): ?string {

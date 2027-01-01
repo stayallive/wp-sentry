@@ -54,6 +54,11 @@
             }
         }
 
+        // The SDK ignores this callback when it's not wrapped and the trace lifecycle is static
+        if (wp_sentry.traceLifecycle === 'static' && typeof wp_sentry.beforeSendSpan === 'function') {
+            wp_sentry.beforeSendSpan = Sentry.withStaticSpan(wp_sentry.beforeSendSpan);
+        }
+
         Sentry.init(wp_sentry);
 
         if (typeof wp_sentry.context === 'object') {
