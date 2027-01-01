@@ -19,7 +19,7 @@ use Sentry\Tracing\TransactionContext;
  * The Sentry PHP SDK removed this interface in version 5. We keep providing it because our documentation has always
  * told users to type-hint it in their `wp_sentry_safe()` callbacks, without it those callbacks throw a `TypeError`.
  *
- * @deprecated Use the `\Sentry\*` functions instead.
+ * @deprecated 9.0.0 Will be removed in 10.0.0 together with `wp_sentry_safe()`, use the `\Sentry\*` functions instead.
  */
 interface HubInterface {
 	public function getClient(): ?ClientInterface;

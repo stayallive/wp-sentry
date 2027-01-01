@@ -19,6 +19,8 @@ use Sentry\Tracing\TransactionContext;
 /**
  * Exposes the Hub API from version 4 of the Sentry PHP SDK on top of the scopes used by version 5.
  *
+ * @deprecated 9.0.0 Will be removed in 10.0.0 together with `wp_sentry_safe()`, use the `\Sentry\*` functions instead.
+ *
  * @internal This class is not part of the public API and may be removed or changed at any time.
  */
 final class WP_Sentry_Hub implements HubInterface {

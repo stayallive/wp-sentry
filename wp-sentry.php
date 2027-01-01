@@ -232,7 +232,7 @@ WP_Sentry_Admin_Page::get_instance();
  * Register a "safe" function to call Sentry functions safer in your own code,
  * the callback only executed if a DSN was set and thus the client is able to sent events.
  *
- * @deprecated 9.0.0 Use the `\Sentry\*` functions instead, they do nothing when there is no DSN configured.
+ * @deprecated 9.0.0 Will be removed in 10.0.0, use the `\Sentry\*` functions instead, they do nothing when there is no DSN configured.
  */
 if ( ! function_exists( 'wp_sentry_safe' ) ) {
 	/**

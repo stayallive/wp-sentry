@@ -165,6 +165,8 @@ final class WP_Sentry_Php_Tracker {
 
 	/**
 	 * Get the sentry client.
+	 *
+	 * @deprecated 9.0.0 Will be removed in 10.0.0 together with `wp_sentry_safe()`, use the `\Sentry\*` functions instead.
 	 */
 	public function get_client(): HubInterface {
 		if ( $this->client === null && ( $this->get_dsn() !== null || self::get_spotlight_enabled() ) ) {
