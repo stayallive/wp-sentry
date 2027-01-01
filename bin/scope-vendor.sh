@@ -37,3 +37,4 @@ echo ""
 
 php ./bin/scope-vendor-fix.php
 php ./bin/scope-excimer-fix.php
+php ./bin/scope-native-symbols-fix.php
