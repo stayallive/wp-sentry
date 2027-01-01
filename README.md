@@ -99,7 +99,9 @@ If this flag is enabled, certain personally identifiable information is added by
 
 If possible, it’s recommended to turn on this feature and use the server side PII stripping to remove the values instead.
 
-When enabled the current logged in user and IP address will be added to the event.
+When enabled the current logged in user, IP address and cookies will be added to the event.
+
+**Note:** Values that look sensitive, like passwords and tokens, are always filtered by the Sentry PHP SDK. If you need more control you can use the [`data_collection`](https://docs.sentry.io/platforms/php/configuration/options/) option with the [`wp_sentry_options`](#wp_sentry_options) filter.
 
 ```php
 define( 'WP_SENTRY_SEND_DEFAULT_PII', true );
@@ -239,15 +241,16 @@ All option are passed directly to `feedbackIntegration()`, you can read about al
 
 ### Logs
 
-#### `WP_SENTRY_ENABLE_LOGS` (PHP)
-
-You can enable sending Logs ([official documentation](https://docs.sentry.io/platforms/php/logs/)) by adding this snippet to your `wp-config.php`:
+You can use the `\Sentry\logger()` function to send Logs to Sentry ([official documentation](https://docs.sentry.io/platforms/php/logs/#usage)), there is nothing to configure:
 
 ```php
-define( 'WP_SENTRY_ENABLE_LOGS', true );
+// This check prevents errors when the plugin is disabled, it's safe to call the function when no DSN is configured
+if ( function_exists( 'Sentry\logger' ) ) {
+	\Sentry\logger()->info( 'This is a log message' );
+}
 ```
 
-When enabled you can use the `\Sentry\logger()` function to log messages to Sentry: https://docs.sentry.io/platforms/php/logs/#usage
+**Note:** This plugin does not send any logs by itself. The `WP_SENTRY_ENABLE_LOGS` constant that was used before version 9.0.0 has no effect anymore.
 
 ### Active Plugins
 
@@ -320,7 +323,7 @@ You can use this filter to customize the Sentry [scope](https://docs.sentry.io/p
 Example usage:
 
 ```php
-add_filter( 'wp_sentry_scope', function ( \Sentry\State\Scope $scope ) {
+add_filter( 'wp_sentry_scope', function ( \Sentry\State\IsolationScope $scope ) {
 	$scope->setTag('my-custom-tag', 'tag-value');
 
 	return $scope;
@@ -472,13 +475,11 @@ try {
     do_action( 'sentry/captureException', $e );
     do_action( 'sentry/captureMessage', $e->getMessage() ); // it is recommended to use `captureException`
 
-    // Option #2: Use the `wp_sentry_safe` function to interact with the Sentry SDK directly
-	// It's advised to wrap this in a function_exists check to prevent errors when the plugin is disabled
-	if ( function_exists( 'wp_sentry_safe' ) ) {
-		wp_sentry_safe( function ( \Sentry\State\HubInterface $client ) use ( $e ) {
-			$client->captureException( $e );
-		} );
-	}
+    // Option #2: Use the Sentry SDK directly
+    // The check prevents errors when the plugin is disabled, it's safe to call the function when no DSN is configured
+    if ( function_exists( 'Sentry\captureException' ) ) {
+        \Sentry\captureException( $e );
+    }
 
 	wp_die( 'There was an error doing this thing you were doing, we have been notified!' );
 }
@@ -489,17 +490,21 @@ If you need to attach extra data only for the handled exception, you could add [
 ```php
 $e = new Exception('Some exception I want to capture with extra data.');
 
-if (function_exists('wp_sentry_safe')) {
-	wp_sentry_safe(function (\Sentry\State\HubInterface $client) use ($e) {
-		$client->withScope(function (\Sentry\State\Scope $scope) use ($client, $e) {
-			$scope->setContext('user_data', $e->getData());
-			$client->captureException($e);
-		});
+if (function_exists('Sentry\withIsolationScope')) {
+	\Sentry\withIsolationScope(function (\Sentry\State\IsolationScope $scope) use ($e) {
+		$scope->setContext('user_data', ['a' => 'value']);
+		\Sentry\captureException($e);
 	});
 }
 ```
 
-If you need to add data to the scope in every case use `configureScope` in [wp_sentry_scope filter](#wp_sentry_scope-void).
+If you need to add data to the scope in every case use the [wp_sentry_scope filter](#wp_sentry_scope-void).
+
+### Using the Sentry PHP SDK elsewhere on the same site
+
+This plugin includes the Sentry PHP SDK, running a second copy on the same site (for example because your theme, another plugin or your Composer setup requires `sentry/sentry`) is not supported and can crash your site if the versions are not compatible.
+
+Use the SDK included in this plugin instead, all of the `\Sentry\*` functions and classes are available to your own code.
 
 ### Loading Sentry before WordPress
 

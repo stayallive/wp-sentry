@@ -55,6 +55,20 @@ To track Browser (JavaScript) errors add this snippet to your `wp-config.php` an
 _You can find more information and the full documentation: [here](https://github.com/stayallive/wp-sentry/tree/v8.12.1#configuration). The above are the basics._
 
 == Changelog ==
+= 9.0.0 =
+
+This version updates the Sentry PHP SDK to version 5. If you only use the constants to configure this plugin there is nothing you need to change.
+
+If you use the `\Sentry\*` functions or classes in your own code, please read the [upgrade guide](https://github.com/getsentry/sentry-php/blob/5.0.0/UPGRADE-5.0.md) before you update. Code that calls functions that were removed, like `\Sentry\configureScope()` and `\Sentry\withScope()`, will crash.
+
+* Update PHP SDK to version 5.0.0
+* The `wp_sentry_safe()` function is deprecated, use the `\Sentry\*` functions directly instead (see [here](https://github.com/stayallive/wp-sentry#capturing-handled-exceptions) for examples)
+* The `WP_SENTRY_ENABLE_LOGS` constant has no effect anymore, logs are sent when you use `\Sentry\logger()`
+* Sensitive values (like passwords and tokens) in headers, cookies, query strings, request bodies and stack traces are now always filtered
+* Traces for responses with status code 301, 401 and 403 are not sent anymore, use `$options->setTraceIgnoreStatusCodes([])` with the `wp_sentry_options` filter to restore this
+* Capturing the same exception more than once now sends a single event
+* Running a second copy of the Sentry PHP SDK on the same site is not supported, the plugin disables itself with a notice when it detects an older version was loaded first
+
 = 8.12.1 =
 
 * Fix fatal error on PHP 8.4 and lower when another plugin checks if the `curl_share_init_persistent` function exists and then calls it
