@@ -72,8 +72,6 @@ Major update. Custom code that uses Sentry (in your theme, a plugin or wp-config
 
 **PHP code that will crash your site, change this before you update**
 
-* `\Sentry\configureScope()`: use `\Sentry\configureIsolationScope()`
-* `\Sentry\withScope()`: use `\Sentry\withIsolationScope()`
 * `new \Sentry\State\Scope`: use `new \Sentry\State\IsolationScope`
 * `\Sentry\SentrySdk::getCurrentHub()`: use the `\Sentry\*` functions
 * `$options->setSendDefaultPii()`: use the `WP_SENTRY_SEND_DEFAULT_PII` constant
@@ -111,8 +109,11 @@ Major update. Custom code that uses Sentry (in your theme, a plugin or wp-config
 
 **Deprecated, will be removed in version 10.0.0**
 
-* `wp_sentry_safe()` still works, use the `\Sentry\*` functions instead (see [here](https://github.com/stayallive/wp-sentry#capturing-handled-exceptions) for examples). With `WP_DEBUG` enabled every call triggers a deprecation warning, which is also sent to Sentry
+* `wp_sentry_safe()` still works, use the `\Sentry\*` functions instead (see [here](https://github.com/stayallive/wp-sentry#capturing-handled-exceptions) for examples)
+* `\Sentry\configureScope()` still works, use `\Sentry\configureIsolationScope()` instead
+* `\Sentry\withScope()` still works, use `\Sentry\withIsolationScope()` instead
 * `\Sentry\State\HubInterface` still works in `wp_sentry_safe()` callbacks
+* With `WP_DEBUG` enabled every call to these functions triggers a deprecation warning, which is also sent to Sentry
 
 **Other changes**
 

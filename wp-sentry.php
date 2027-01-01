@@ -169,6 +169,9 @@ if ( ! function_exists( 'Sentry\\configureIsolationScope' ) ) {
 	return;
 }
 
+// Load the functions that were removed from the Sentry PHP SDK but are still supported by this plugin
+require_once __DIR__ . '/src/compat/functions.php';
+
 // Define the default version if none was set
 if ( ! defined( 'WP_SENTRY_VERSION' ) && function_exists( 'add_action' ) ) {
 	// We need to wait until the theme is loaded and setup to get the version
