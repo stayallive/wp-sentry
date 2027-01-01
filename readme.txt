@@ -3,7 +3,7 @@ Contributors: stayallive
 Donate link: https://github.com/sponsors/stayallive
 Tags: sentry, log, logging, error-handler, error-monitoring
 Requires at least: 4.5
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 7.2.5
 Stable tag: 8.12.1
 License: MIT
