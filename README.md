@@ -383,8 +383,14 @@ Example usage:
 
 ```php
 add_filter( 'wp_sentry_before_send', function ( \Sentry\Event $event, ?\Sentry\EventHint $hint = null ) {
+    // The hint, the exception and the level can all be `null`, for example when a message is captured
+    if ( $hint === null || $hint->exception === null || $event->getLevel() === null ) {
+        return $event;
+    }
+
     // Don't send error event with level `warning` for the Hello Dolly example plugin
-    if ( $hint->exception !== null && $event->getLevel() === \Sentry\Severity::warning() && strpos( $hint->exception->getFile(), 'plugins/hello.php' ) !== false ) {
+    // Use `isEqualTo` to compare the level, comparing with `===` is always `false`
+    if ( $event->getLevel()->isEqualTo( \Sentry\Severity::warning() ) && strpos( $hint->exception->getFile(), 'plugins/hello.php' ) !== false ) {
         return null;
     }
 

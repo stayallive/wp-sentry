@@ -75,6 +75,7 @@ If you use the `wp_sentry_public_options` filter, the `wp_sentry_hook` function 
 * The `WP_SENTRY_ENABLE_LOGS` constant has no effect anymore, logs are sent when you use `\Sentry\logger()`
 * Sensitive values (like passwords and tokens) in headers, cookies, query strings, request bodies and stack traces are now always filtered
 * Traces for responses with status code 301, 401 and 403 are not sent anymore, use `$options->setTraceIgnoreStatusCodes([])` with the `wp_sentry_options` filter to restore this
+* Exceptions now have the level `error` in the `wp_sentry_before_send` filter, before the level was `null`, check your filter if it uses `$event->getLevel()`
 * Capturing the same exception more than once now sends a single event
 * Running a second copy of the Sentry PHP SDK on the same site is not supported, the plugin disables itself with a notice when it detects an older version was loaded first
 
