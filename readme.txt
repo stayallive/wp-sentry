@@ -60,6 +60,13 @@ _You can find more information and the full documentation: [here](https://github
 Major update. Custom code that uses Sentry (in your theme, a plugin or wp-config.php) can crash your site or send private data after this update. Read the changelog first. Did you only add WP_SENTRY_* settings to wp-config.php? Then you can update.
 
 == Changelog ==
+= 9.1.0 =
+
+* Traces of WP-CLI commands now have the name of the command (like `wp post meta list`) and the operation `console.command`, before every command looked like a web request to `/`. Arguments are never sent. Check your dashboards, alerts and `traces_sampler` if they use the old name
+* Traces of other PHP scripts started from the command line, like `php wp-cron.php`, now have the name of the script
+* Errors in commands now have the name of the command as the transaction name when tracing is enabled
+* Traces of WP-CLI commands that fail do not have the status `ok` anymore
+
 = 9.0.0 =
 
 **WARNING: this is a major update. Custom code that uses Sentry can crash your site after this update.**
