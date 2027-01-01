@@ -503,6 +503,8 @@ define( 'WP_SENTRY_ERROR_TYPES', E_ALL & ~E_NOTICE & ~E_USER_NOTICE );
 
 **Note**: You can set any combination of error types you want, see the [PHP documentation](https://www.php.net/manual/en/errorfunc.constants.php) for more information.
 
+If the errors are caused by a single theme or plugin you can also [ignore the errors from only that theme or plugin](#ignoring-errors-from-certain-themes-andor-plugins).
+
 ### Capturing handled exceptions
 
 The best thing to do with an exception is to capture and handle it, however you might still want to know an exception happened.
@@ -597,57 +599,95 @@ Now `wp-sentry-integration` will load always and before all other plugins.
 
 **Note**: It is advised you leave the original `wp-sentry-integration` in the `/wp-content/plugins` folder to still have updates come in through the WordPress updater. However enabling or disabling does nothing if the above script is active (since it will always be enabled).
 
-### Capturing errors only from certain theme and/or plugin
+### Ignoring errors from certain themes and/or plugins
 
-This is an example on how to use the `before_send` callback of the Sentry SDK to only capture errors occurring in a certain theme or plugin.
+This is an example on how to use the [`wp_sentry_before_send`](#wp_sentry_before_send) filter to ignore warnings, notices and other PHP errors caused by a theme or plugin.
 
-See also the filter docs: [wp_sentry_option](#wp_sentry_options).
+Add the filter in a [must-use plugin](https://developer.wordpress.org/advanced-administration/plugins/mu-plugins/), errors that happen before the filter is added are always sent.
 
 ```php
-add_filter( 'wp_sentry_options', function ( \Sentry\Options $options ) {
-	$options->setBeforeSendCallback( function ( \Sentry\Event $event ) {
-		$exceptions = $event->getExceptions();
+add_filter( 'wp_sentry_before_send', function ( \Sentry\Event $event, ?\Sentry\EventHint $hint = null ) {
+    // The types of errors you want to send for a theme or plugin, you can use the same values as for `WP_SENTRY_ERROR_TYPES`
+    $error_types = [
+        '/plugins/noisy-plugin/' => E_ALL & ~E_WARNING & ~E_NOTICE & ~E_DEPRECATED & ~E_USER_WARNING & ~E_USER_NOTICE & ~E_USER_DEPRECATED,
+        '/themes/noisy-theme/'   => 0, // Ignore all PHP errors, this includes fatal errors
+    ];
 
-		// No exceptions in the event? Send the event to Sentry, it's most likely a log message
-		if ( empty( $exceptions ) ) {
-			return $event;
-		}
+    $exception  = $hint !== null ? $hint->exception : null;
+    $exceptions = $event->getExceptions();
+    $stacktrace = empty( $exceptions ) ? null : $exceptions[0]->getStacktrace();
 
-		$stacktrace = $exceptions[0]->getStacktrace();
+    // Only PHP errors have a type, messages and uncaught exceptions are always sent
+    if ( ! $exception instanceof \ErrorException || $stacktrace === null ) {
+        return $event;
+    }
 
-		// No stacktrace in the first exception? Send it to Sentry just to be safe then
-		if ( $stacktrace === null ) {
-			return $event;
-		}
+    // The last frame is where the error happened
+    foreach ( array_reverse( $stacktrace->getFrames() ) as $frame ) {
+        // Skip WordPress itself, it also triggers notices when a theme or plugin does something wrong
+        if ( ! $frame->isInApp() ) {
+            continue;
+        }
 
-		// Little helper and fallback for PHP versions without the str_contains function
-		$strContainsHelper = function ( $haystack, $needle ) {
-			if ( function_exists( 'str_contains' ) ) {
-				return str_contains( $haystack, $needle );
-			}
+        foreach ( $error_types as $path => $types ) {
+            if ( strpos( $frame->getFile(), $path ) !== false && ( $exception->getSeverity() & $types ) === 0 ) {
+                return null;
+            }
+        }
 
-			return $needle !== '' && mb_strpos( $haystack, $needle ) !== false;
-		};
+        // We only want to check the code that caused the error and not the code that called it
+        break;
+    }
 
-		foreach ( $stacktrace->getFrames() as $frame ) {
-			// Check the the frame happened inside our theme or plugin
-			// Change THEME_NAME and PLUGIN_NAME to whatever is required
-			// And / or modify this `if` statement to detect other variables
-			if ( $strContainsHelper( $frame->getFile(), 'themes/THEME_NAME' )
-				 || $strContainsHelper( $frame->getFile(), 'plugins/PLUGIN_NAME' )
-			) {
-				// Send the event to Sentry
-				return $event;
-			}
-		}
+    return $event;
+}, 10, 2 );
+```
 
-		// Stacktrace contained no frames in our theme and/or plugin? We send nothing to Sentry
-		return null;
-	} );
+**Note:** If the theme or plugin is a symlink you need to use the real path of the directory.
 
-	return $options;
+### Capturing errors only from certain theme and/or plugin
+
+This is an example on how to use the [`wp_sentry_before_send`](#wp_sentry_before_send) filter to only capture errors caused by a certain theme or plugin.
+
+```php
+add_filter( 'wp_sentry_before_send', function ( \Sentry\Event $event ) {
+    // Change THEME_NAME and PLUGIN_NAME to whatever is required
+    $paths = [
+        '/themes/THEME_NAME/',
+        '/plugins/PLUGIN_NAME/',
+    ];
+
+    $exceptions = $event->getExceptions();
+    $stacktrace = empty( $exceptions ) ? null : $exceptions[0]->getStacktrace();
+
+    // No stacktrace? Send the event to Sentry, it's most likely a message
+    if ( $stacktrace === null ) {
+        return $event;
+    }
+
+    // The last frame is where the error happened
+    foreach ( array_reverse( $stacktrace->getFrames() ) as $frame ) {
+        // Skip WordPress itself, it also triggers errors when a theme or plugin does something wrong
+        if ( ! $frame->isInApp() ) {
+            continue;
+        }
+
+        foreach ( $paths as $path ) {
+            if ( strpos( $frame->getFile(), $path ) !== false ) {
+                return $event;
+            }
+        }
+
+        // We only want to check the code that caused the error and not the code that called it
+        break;
+    }
+
+    // The error was not caused by our theme or plugin? We send nothing to Sentry
+    return null;
 } );
 ```
+
+**Note:** If the theme or plugin is a symlink you need to use the real path of the directory.
 
 ### Client side hook
 
