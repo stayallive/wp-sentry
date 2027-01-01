@@ -1,5 +1,6 @@
 ;(function () {
-    if (typeof wp_sentry === 'object') {
+    // The SDK is not available when it was blocked or when the browser is too old to run it
+    if (typeof wp_sentry === 'object' && typeof Sentry === 'object') {
         var listsWithRegexes = ['allowUrls', 'denyUrls', 'ignoreErrors', 'ignoreTransactions'];
         var parseListWithRegexes = function (list) {
             for (var url in list) {

@@ -118,6 +118,31 @@ final class WP_Sentry_Js_Tracker {
 	}
 
 	/**
+	 * Get the options that decide what data the SDK is allowed to collect.
+	 *
+	 * The SDK collects personal data by default, so we need to opt out unless the user opted in.
+	 *
+	 * @return array
+	 */
+	private function get_data_collection_options(): array {
+		if ( defined( 'WP_SENTRY_SEND_DEFAULT_PII' ) && WP_SENTRY_SEND_DEFAULT_PII ) {
+			return [];
+		}
+
+		return [
+			'dataCollection' => [
+				'userInfo'          => false,
+				'cookies'           => false,
+				'httpHeaders'       => [ 'deny' => [ 'forwarded', '-ip', 'remote-', 'via', '-user' ] ],
+				'httpBodies'        => [],
+				'genAI'             => [ 'inputs' => false, 'outputs' => false ],
+				'databaseQueryData' => false,
+				'queues'            => false,
+			],
+		];
+	}
+
+	/**
 	 * Enqueue Sentry SDK scripts.
 	 *
 	 * @access private
@@ -129,7 +154,7 @@ final class WP_Sentry_Js_Tracker {
 			return;
 		}
 
-		$options      = [];
+		$options      = $this->get_data_collection_options();
 		$features     = [ 'browser' ];
 		$integrations = [];
 
@@ -141,6 +166,10 @@ final class WP_Sentry_Js_Tracker {
 			$options['wpBrowserTracingOptions'] = defined( 'WP_SENTRY_BROWSER_TRACING_OPTIONS' ) ? WP_SENTRY_BROWSER_TRACING_OPTIONS : new stdClass;
 
 			$options['tracesSampleRate'] = $traces_sample_rate;
+
+			// The default is `stream` which gives every page load the same name since the SDK does not know about WordPress
+			// routes, it also ignores the `ignoreTransactions` option and does not add the tags from the context to the spans
+			$options['traceLifecycle'] = 'static';
 
 			$features[] = 'tracing';
 		}

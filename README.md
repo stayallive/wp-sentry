@@ -101,6 +101,8 @@ If possible, it’s recommended to turn on this feature and use the server side 
 
 When enabled the current logged in user, IP address and cookies will be added to the event.
 
+This applies to both the PHP and the Browser SDK, except that the Browser SDK does not add cookies to events. If you need more control over what the Browser SDK collects you can set the [`dataCollection`](https://docs.sentry.io/platforms/javascript/configuration/options/#dataCollection) option with the [`wp_sentry_public_options`](#wp_sentry_public_options-array) filter, this replaces the defaults of this plugin.
+
 **Note:** Values that look sensitive, like passwords and tokens, are always filtered by the Sentry PHP SDK. If you need more control you can use the [`data_collection`](https://docs.sentry.io/platforms/php/configuration/options/) option with the [`wp_sentry_options`](#wp_sentry_options) filter.
 
 ```php
@@ -190,6 +192,8 @@ define( 'WP_SENTRY_BROWSER_TRACES_SAMPLE_RATE', 0.3 ); // tracesSampleRate
 ```
 
 **Note:** Do not set this constant or set the sample rate to `0.0` to disable the JavaScript performance tracing.
+
+**Note:** This plugin sets the `traceLifecycle` option to `static` because every page load would be called `Pageload` in Sentry with the default (`stream`) of the Browser SDK. If you use the `beforeSendSpan` option you need to wrap your callback with `Sentry.withStaticSpan()`. You can use the [`wp_sentry_public_options`](#wp_sentry_public_options-array) filter to set `traceLifecycle` to `stream` if you do want to use span streaming.
 
 #### `WP_SENTRY_BROWSER_REPLAYS_SESSION_SAMPLE_RATE` (Browser)
 
@@ -426,7 +430,7 @@ add_filter( 'wp_sentry_public_options', function ( array $options ) {
 } );
 ```
 
-**Note:** _Items prefixed with `regex:` in `denyUrls`, `allowUrls` and `ignoreErrors` option arrays will be translated into pure RegExp._
+**Note:** _Items prefixed with `regex:` in `denyUrls`, `allowUrls`, `ignoreErrors` and `ignoreTransactions` option arrays will be translated into pure RegExp._
 
 #### `wp_sentry_public_context` (array)
 
