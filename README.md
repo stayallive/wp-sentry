@@ -159,6 +159,36 @@ Enabling tracing will also set `SAVEQUERIES`, this can use more memory to save a
 
 **Note:** Do not set this constant or set the sample rate to `0.0` to disable the performance monitoring.
 
+If you want to decide per request if a trace is sent you can use a `traces_sampler` instead. Add this snippet to your `wp-config.php`, you do not need to set `WP_SENTRY_TRACES_SAMPLE_RATE`:
+
+```php
+function wp_sentry_clientbuilder_callback( \Sentry\ClientBuilder $builder ): void {
+    $builder->getOptions()->setTracesSampler( function ( \Sentry\Tracing\SamplingContext $context ): float {
+        // This is the path of the request, for example `/wp-cron.php`
+        $path = $context->getTransactionContext()->getName();
+
+        // Never send traces for the WordPress cron
+        if ( $path === '/wp-cron.php' ) {
+            return 0.0;
+        }
+
+        // Send all traces for the REST API
+        if ( strpos( $path, '/wp-json/' ) === 0 ) {
+            return 1.0;
+        }
+
+        // Send ~30% of all other traces
+        return 0.3;
+    } );
+}
+
+define( 'WP_SENTRY_CLIENTBUILDER_CALLBACK', 'wp_sentry_clientbuilder_callback' );
+```
+
+**Note:** You cannot use the [`wp_sentry_options`](#wp_sentry_options) filter for this, the decision is made before that filter runs. You can only define `WP_SENTRY_CLIENTBUILDER_CALLBACK` once, if you already use it add the `setTracesSampler` call to your existing callback.
+
+**Note:** The `traces_sampler` is only used for traces, it has no effect on errors. Use the [`wp_sentry_before_send`](#wp_sentry_before_send) filter to filter errors, for example by level.
+
 #### `WP_SENTRY_TRACING_FEATURES` (PHP)
 
 Enable performance monitoring features by adding this snippet to your `wp-config.php`:
