@@ -241,6 +241,11 @@ if ( ! function_exists( 'wp_sentry_safe' ) ) {
 	 * @param callable $callback
 	 */
 	function wp_sentry_safe( callable $callback ) {
+		// This function can be called before WordPress is loaded
+		if ( function_exists( '_deprecated_function' ) ) {
+			_deprecated_function( __FUNCTION__, '9.0.0', 'the \Sentry\* functions' );
+		}
+
 		if ( class_exists( 'WP_Sentry_Php_Tracker' ) ) {
 			$tracker = WP_Sentry_Php_Tracker::get_instance();
 
