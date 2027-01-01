@@ -1,6 +1,6 @@
 <?php
 
-use Sentry\State\HubInterface;
+use function Sentry\captureException;
 
 /**
  * WordPress Sentry Redis Object Cache Integration
@@ -41,10 +41,6 @@ final class WP_Sentry_Redis_Object_Cache_Integration {
 	 * @return void
 	 */
 	public function handle_redis_cache_failure( Throwable $e ): void {
-		wp_sentry_safe(
-			static function ( HubInterface $client ) use ( $e ) {
-				$client->captureException( $e );
-			}
-		);
+		captureException( $e );
 	}
 }

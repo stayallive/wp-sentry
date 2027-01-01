@@ -94,7 +94,7 @@ class WP_Sentry_Tracing_Feature_Transients extends WP_Sentry_Tracing_Feature {
 	}
 
 	private function maybe_start_span( string $operation, string $key ): void {
-		$parentSpan = SentrySdk::getCurrentHub()->getSpan();
+		$parentSpan = SentrySdk::getIsolationScope()->getSpan();
 
 		// If there is no sampled span there is no need to handle the event
 		if ( $parentSpan === null || ! $parentSpan->getSampled() ) {

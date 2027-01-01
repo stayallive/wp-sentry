@@ -112,7 +112,7 @@ final class WP_Sentry_Admin_Page {
 		$tracker = WP_Sentry_Php_Tracker::get_instance();
 
 		if ( ! empty( $tracker->get_dsn() ) || WP_Sentry_Php_Tracker::get_spotlight_enabled() ) {
-			return $tracker->get_client()->captureMessage( 'This is a test message sent from the Sentry WP PHP integration.' );
+			return \Sentry\captureMessage( 'This is a test message sent from the Sentry WP PHP integration.' );
 		}
 
 		return null;
@@ -129,7 +129,7 @@ final class WP_Sentry_Admin_Page {
 		$tracker = WP_Sentry_Php_Tracker::get_instance();
 
 		if ( ! empty( $tracker->get_dsn() ) || WP_Sentry_Php_Tracker::get_spotlight_enabled() ) {
-			return $tracker->get_client()->captureException( $exception );
+			return \Sentry\captureException( $exception );
 		}
 
 		return null;

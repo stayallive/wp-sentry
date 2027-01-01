@@ -1,14 +1,13 @@
 <?php
 
 use Sentry\SentrySdk;
-use Sentry\State\HubInterface;
 use Sentry\Tracing\SpanContext;
 use Sentry\Tracing\SpanStatus;
 use Sentry\Tracing\TransactionSource;
 use function Sentry\continueTrace;
 use function Sentry\getBaggage;
 use function Sentry\getTraceparent;
-use function Sentry\getW3CTraceparent;
+use function Sentry\startTransaction;
 
 /**
  * Sentry for WordPress PHP Tracing.
@@ -56,18 +55,17 @@ final class WP_Sentry_Php_Tracing {
 		$this->tracingEnabled   = false;
 		$this->profilingEnabled = false;
 
-		$hub = WP_Sentry_Php_Tracker::get_instance()->get_client();
+		// Make sure the client is initialized
+		WP_Sentry_Php_Tracker::get_instance();
 
-		if ( $hub->getClient() !== null ) {
-			$options = $hub->getClient()->getOptions();
+		$options = SentrySdk::getClient()->getOptions();
 
-			if ( $options->isTracingEnabled() || $options->isSpotlightEnabled() ) {
-				$this->tracingEnabled   = true;
-				$this->profilingEnabled = $options->getProfilesSampleRate() > 0;
+		if ( $options->isTracingEnabled() || $options->isSpotlightEnabled() ) {
+			$this->tracingEnabled   = true;
+			$this->profilingEnabled = $options->getProfilesSampleRate() > 0;
 
-				$this->start_transaction( $hub );
-				$this->register_hooks();
-			}
+			$this->start_transaction();
+			$this->register_hooks();
 		}
 	}
 
@@ -79,7 +77,7 @@ final class WP_Sentry_Php_Tracing {
 		return $this->profilingEnabled;
 	}
 
-	private function start_transaction( HubInterface $sentry ): bool {
+	private function start_transaction(): bool {
 		if ( $this->transaction !== null ) {
 			return false;
 		}
@@ -106,9 +104,9 @@ final class WP_Sentry_Php_Tracing {
 			'http.request.method' => strtoupper( $request->getMethod() ),
 		] );
 
-		$transaction = $sentry->startTransaction( $context );
+		$transaction = startTransaction( $context );
 
-		SentrySdk::getCurrentHub()->setSpan( $transaction );
+		SentrySdk::getIsolationScope()->setSpan( $transaction );
 
 		$this->transaction = $transaction;
 
@@ -119,7 +117,7 @@ final class WP_Sentry_Php_Tracing {
 
 			$this->bootstrap_span = $transaction->startChild( $initSpanContext );
 
-			SentrySdk::getCurrentHub()->setSpan( $this->bootstrap_span );
+			SentrySdk::getIsolationScope()->setSpan( $this->bootstrap_span );
 		}
 
 		return true;
@@ -259,7 +257,6 @@ final class WP_Sentry_Php_Tracing {
 		$printed = true;
 
 		echo sprintf( '<meta name="sentry-trace" content="%s" />' . "\n", getTraceparent() );
-		echo sprintf( '<meta name="traceparent" content="%s" />' . "\n", getW3CTraceparent() );
 		echo sprintf( '<meta name="baggage" content="%s" />' . "\n", getBaggage() );
 	}
 
@@ -282,7 +279,7 @@ final class WP_Sentry_Php_Tracing {
 
 		$this->app_span = $this->transaction->startChild( $appContextStart );
 
-		SentrySdk::getCurrentHub()->setSpan( $this->app_span );
+		SentrySdk::getIsolationScope()->setSpan( $this->app_span );
 
 		$this->bootstrap_span = null;
 

@@ -3,7 +3,6 @@
 use Sentry\Event;
 use Sentry\Integration\IntegrationInterface;
 use Sentry\SentrySdk;
-use Sentry\State\Scope;
 
 /**
  * This integration adds the list of active plugins and their versions to events.
@@ -19,11 +18,11 @@ final class WP_Sentry_Active_Plugins_Integration implements IntegrationInterface
 	private static $active_plugins;
 
 	public function setupOnce(): void {
-		Scope::addGlobalEventProcessor( static function ( Event $event ): Event {
-			$integration = SentrySdk::getCurrentHub()->getIntegration( self::class );
+		SentrySdk::getGlobalScope()->addEventProcessor( static function ( Event $event ): Event {
+			$integration = SentrySdk::getClient()->getIntegration( self::class );
 
 			// The integration could be bound to a client that is not the one
-			// attached to the current hub. If this is the case, bail out
+			// currently in use. If this is the case, bail out
 			if ( $integration !== null ) {
 				$event->setModules( self::get_active_plugins() );
 			}

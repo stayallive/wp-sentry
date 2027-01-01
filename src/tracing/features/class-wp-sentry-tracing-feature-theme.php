@@ -21,7 +21,7 @@ class WP_Sentry_Tracing_Feature_Theme extends WP_Sentry_Tracing_Feature {
 	}
 
 	public function handle_setup_theme(): void {
-		$parentSpan = SentrySdk::getCurrentHub()->getSpan();
+		$parentSpan = SentrySdk::getIsolationScope()->getSpan();
 
 		// If there is no sampled span there is no need to handle the event
 		if ( $parentSpan === null || ! $parentSpan->getSampled() ) {

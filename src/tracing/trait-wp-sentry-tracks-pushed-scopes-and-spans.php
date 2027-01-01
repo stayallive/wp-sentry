@@ -30,17 +30,17 @@ trait WP_Sentry_Tracks_Pushed_Scopes_And_Spans {
 	private $current_span_stack = [];
 
 	protected function push_span( Span $span ): void {
-		$hub = SentrySdk::getCurrentHub();
+		$scope = SentrySdk::getIsolationScope();
 
-		$this->parent_span_stack[] = $hub->getSpan();
+		$this->parent_span_stack[] = $scope->getSpan();
 
-		$hub->setSpan( $span );
+		$scope->setSpan( $span );
 
 		$this->current_span_stack[] = $span;
 	}
 
 	protected function push_scope(): void {
-		SentrySdk::getCurrentHub()->pushScope();
+		SentrySdk::pushIsolationScope();
 
 		++ $this->pushed_scope_count;
 	}
@@ -52,7 +52,7 @@ trait WP_Sentry_Tracks_Pushed_Scopes_And_Spans {
 
 		$parent = array_pop( $this->parent_span_stack );
 
-		SentrySdk::getCurrentHub()->setSpan( $parent );
+		SentrySdk::getIsolationScope()->setSpan( $parent );
 
 		return array_pop( $this->current_span_stack );
 	}
@@ -62,7 +62,7 @@ trait WP_Sentry_Tracks_Pushed_Scopes_And_Spans {
 			return;
 		}
 
-		SentrySdk::getCurrentHub()->popScope();
+		SentrySdk::popIsolationScope();
 
 		-- $this->pushed_scope_count;
 	}

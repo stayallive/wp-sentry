@@ -23,7 +23,7 @@ class WP_Sentry_Tracing_Feature_Plugins extends WP_Sentry_Tracing_Feature {
 	}
 
 	public function handle_muplugins_loaded(): void {
-		$parentSpan = SentrySdk::getCurrentHub()->getSpan();
+		$parentSpan = SentrySdk::getIsolationScope()->getSpan();
 
 		// If there is no sampled span there is no need to handle the event
 		if ( $parentSpan === null || ! $parentSpan->getSampled() ) {

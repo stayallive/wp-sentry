@@ -1,7 +1,8 @@
 <?php
 
-use Sentry\State\Scope;
-use Sentry\State\HubInterface;
+use Sentry\State\IsolationScope;
+use function Sentry\captureException;
+use function Sentry\withIsolationScope;
 
 /**
  * Sentry for WordPress Action Scheduler Integration
@@ -49,20 +50,16 @@ final class WP_Sentry_Action_Scheduler_Integration {
 			return;
 		}
 
-		wp_sentry_safe(
-			function ( HubInterface $client ) use ( $action_id, $e, $context ) {
-				$client->withScope( function ( Scope $scope ) use ( $client, $action_id, $e, $context ) {
-					$scope->setContext(
-						'action_scheduler',
-						[
-							'action_id' => (string) $action_id,
-							'context'   => (string) $context,
-						]
-					);
+		withIsolationScope( static function ( IsolationScope $scope ) use ( $action_id, $e, $context ) {
+			$scope->setContext(
+				'action_scheduler',
+				[
+					'action_id' => (string) $action_id,
+					'context'   => (string) $context,
+				]
+			);
 
-					$client->captureException( $e );
-				} );
-			}
-		);
+			captureException( $e );
+		} );
 	}
 }

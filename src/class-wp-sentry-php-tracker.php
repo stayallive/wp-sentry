@@ -4,12 +4,14 @@ use Sentry\Event;
 use Sentry\Severity;
 use Sentry\EventHint;
 use Sentry\SentrySdk;
-use Sentry\State\Hub;
-use Sentry\State\Scope;
+use Sentry\State\IsolationScope;
 use Sentry\ClientBuilder;
 use Sentry\State\HubInterface;
 use Sentry\Integration\ModulesIntegration;
-use function Sentry\logger;
+use function Sentry\captureException;
+use function Sentry\captureMessage;
+use function Sentry\configureIsolationScope;
+use function Sentry\flush;
 
 /**
  * Sentry for WordPress PHP Tracker.
@@ -23,6 +25,13 @@ final class WP_Sentry_Php_Tracker {
 	 * @var \Sentry\ClientInterface
 	 */
 	protected $client;
+
+	/**
+	 * Holds the hub that is handed to user code.
+	 *
+	 * @var \WP_Sentry_Hub|null
+	 */
+	private $hub;
 
 	/**
 	 * Holds the last DSN which was used to initialize the Sentry client.
@@ -63,11 +72,10 @@ final class WP_Sentry_Php_Tracker {
 		add_action( 'sentry/captureMessage', [ $this, 'on_capture_message_action' ], 10, 3 );
 		add_action( 'sentry/captureException', [ $this, 'on_capture_exception_action' ], 10, 2 );
 
-		if ( self::get_logs_enabled() ) {
-			add_action( 'shutdown', function () {
-				logger()->flush();
-			} );
-		}
+		// Logs and metrics are buffered by the SDK, make sure they are sent at the end of the request
+		add_action( 'shutdown', static function () {
+			flush();
+		} );
 	}
 
 	public function on_init(): void {
@@ -75,22 +83,18 @@ final class WP_Sentry_Php_Tracker {
 			return;
 		}
 
-		$hub = SentrySdk::getCurrentHub();
-
-		$hub->configureScope( function ( Scope $scope ) {
+		configureIsolationScope( function ( IsolationScope $scope ) {
 			foreach ( $this->get_default_tags() as $tag => $value ) {
 				$scope->setTag( $tag, $value );
 			}
 		} );
-
-		SentrySdk::setCurrentHub( $hub );
 	}
 
 	/**
 	 * Handle the `set_current_user` WP action.
 	 */
 	public function on_set_current_user(): void {
-		$this->get_client()->configureScope( function ( Scope $scope ) {
+		configureIsolationScope( function ( IsolationScope $scope ) {
 			$user = $this->get_current_user_info();
 
 			if ( $user !== null ) {
@@ -110,18 +114,14 @@ final class WP_Sentry_Php_Tracker {
 
 		// Apply the filter to config the scope
 		if ( has_filter( 'wp_sentry_scope' ) ) {
-			$this->get_client()->configureScope( function ( Scope $scope ) {
+			configureIsolationScope( function ( IsolationScope $scope ) {
 				apply_filters( 'wp_sentry_scope', $scope );
 			} );
 		}
 
 		// Apply the filter to configure any options
 		if ( has_filter( 'wp_sentry_options' ) ) {
-			$sentryClient = $this->get_client()->getClient();
-
-			if ( $sentryClient !== null ) {
-				apply_filters( 'wp_sentry_options', $sentryClient->getOptions() );
-			}
+			apply_filters( 'wp_sentry_options', SentrySdk::getClient()->getOptions() );
 		}
 	}
 
@@ -129,14 +129,14 @@ final class WP_Sentry_Php_Tracker {
 	 * Handle the `sentry/captureMessage` helper action.
 	 */
 	public function on_capture_message_action( string $message, ?Severity $level = null, ?EventHint $hint = null ): void {
-		$this->get_client()->captureMessage( $message, $level, $hint );
+		captureMessage( $message, $level, $hint );
 	}
 
 	/**
 	 * Handle the `sentry/captureException` helper action.
 	 */
 	public function on_capture_exception_action( Throwable $e, ?EventHint $hint = null ): void {
-		$this->get_client()->captureException( $e, $hint );
+		captureException( $e, $hint );
 	}
 
 	/**
@@ -157,13 +157,6 @@ final class WP_Sentry_Php_Tracker {
 	}
 
 	/**
-	 * Retrieve the logs enabled status.
-	 */
-	public static function get_logs_enabled(): bool {
-		return defined( 'WP_SENTRY_ENABLE_LOGS' ) && WP_SENTRY_ENABLE_LOGS === true;
-	}
-
-	/**
 	 * Retrieve the spotlight enabled status.
 	 */
 	public static function get_spotlight_enabled(): bool {
@@ -178,7 +171,7 @@ final class WP_Sentry_Php_Tracker {
 			$this->initializeClient();
 		}
 
-		return SentrySdk::getCurrentHub();
+		return $this->hub ?: $this->hub = new WP_Sentry_Hub;
 	}
 
 	/**
@@ -209,7 +202,6 @@ final class WP_Sentry_Php_Tracker {
 			'prefixes'             => [ ABSPATH ],
 			'spotlight'            => self::get_spotlight_enabled(),
 			'environment'          => $this->get_environment(),
-			'enable_logs'          => self::get_logs_enabled(),
 			'before_send'          => function ( Event $event, ?EventHint $hint ): ?Event {
 				// Sync the transaction name with the current transaction if we have detected one
 				if ( $event->getTransaction() === null ) {
@@ -262,7 +254,7 @@ final class WP_Sentry_Php_Tracker {
 
 				return $integrations;
 			},
-			'send_default_pii'     => defined( 'WP_SENTRY_SEND_DEFAULT_PII' ) && WP_SENTRY_SEND_DEFAULT_PII,
+			'data_collection'      => $this->get_data_collection_options(),
 			'traces_sample_rate'   => defined( 'WP_SENTRY_TRACES_SAMPLE_RATE' ) ? WP_SENTRY_TRACES_SAMPLE_RATE : null,
 			'profiles_sample_rate' => defined( 'WP_SENTRY_PROFILES_SAMPLE_RATE' ) ? WP_SENTRY_PROFILES_SAMPLE_RATE : null,
 		];
@@ -292,7 +284,31 @@ final class WP_Sentry_Php_Tracker {
 	}
 
 	/**
-	 * Initialize the Sentry client and register it with the Hub.
+	 * Get the options that decide what data the SDK is allowed to collect.
+	 *
+	 * The SDK collects personal data by default, so we need to opt out unless the user opted in.
+	 */
+	private function get_data_collection_options(): array {
+		if ( defined( 'WP_SENTRY_SEND_DEFAULT_PII' ) && WP_SENTRY_SEND_DEFAULT_PII ) {
+			return [];
+		}
+
+		return [
+			'user_info'           => false,
+			'cookies'             => [ 'mode' => 'off' ],
+			'http_headers'        => [
+				// The SDK does not consider these headers sensitive but they contain the IP address of the visitor
+				'request' => [ 'mode' => 'denyList', 'terms' => [ 'x-forwarded-for', 'x-real-ip' ] ],
+			],
+			'http_bodies'         => [ 'incomingRequest' ],
+			'gen_ai'              => [ 'inputs' => false, 'outputs' => false ],
+			'database_query_data' => false,
+			'queues'              => false,
+		];
+	}
+
+	/**
+	 * Initialize the Sentry client and register it with the SDK.
 	 */
 	private function initializeClient(): void {
 		$dsn = $this->get_dsn();
@@ -313,9 +329,7 @@ final class WP_Sentry_Php_Tracker {
 		$clientBuilder->setSdkIdentifier( WP_Sentry_Version::SDK_IDENTIFIER );
 		$clientBuilder->setSdkVersion( WP_Sentry_Version::SDK_VERSION );
 
-		$hub = new Hub( $this->client = $clientBuilder->getClient() );
-
-		SentrySdk::setCurrentHub( $hub );
+		SentrySdk::init( $this->client = $clientBuilder->getClient() );
 	}
 
 	public function enabled(): bool {

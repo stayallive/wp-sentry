@@ -154,6 +154,18 @@ if ( ! class_exists( WP_Sentry_Version::class ) ) {
 	define( 'WP_SENTRY_SCOPED_AUTOLOADER', $scopedAutoloaderExists );
 }
 
+// The `Sentry` namespace is not scoped, if something else already loaded an older and incompatible version of the
+// Sentry PHP SDK we end up with a mix of both versions which crashes the site, so it's better to not do anything
+if ( ! function_exists( 'Sentry\\configureIsolationScope' ) ) {
+	add_action( 'admin_notices', static function () { ?>
+		<div class="error below-h2">
+			<p>Sentry for WordPress is not active because another plugin, theme or your site itself already loaded an older version of the Sentry PHP SDK. Version 5 or newer is required.</p>
+		</div>
+	<?php } );
+
+	return;
+}
+
 // Define the default version if none was set
 if ( ! defined( 'WP_SENTRY_VERSION' ) && function_exists( 'add_action' ) ) {
 	// We need to wait until the theme is loaded and setup to get the version
@@ -220,12 +232,7 @@ WP_Sentry_Admin_Page::get_instance();
  * Register a "safe" function to call Sentry functions safer in your own code,
  * the callback only executed if a DSN was set and thus the client is able to sent events.
  *
- * Usage:
- * if ( function_exists( 'wp_sentry_safe' ) ) {
- *     wp_sentry_safe( function ( \Sentry\State\HubInterface $client ) {
- *         $client->captureMessage( 'This is a test message!', \Sentry\Severity::debug() );
- *     } );
- * }
+ * @deprecated 9.0.0 Use the `\Sentry\*` functions instead, they do nothing when there is no DSN configured.
  */
 if ( ! function_exists( 'wp_sentry_safe' ) ) {
 	/**
