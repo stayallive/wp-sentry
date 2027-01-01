@@ -47,7 +47,7 @@ jobs:
         id: changelog
         run: |
           # Extract the changelog from the readme.txt
-          CHANGELOG=`cat readme.txt | sed -n "/^= $RELEASE_VERSION =$/,/^= /p" | sed '1d;$d' | sed '/^[[:space:]]*$/d'`
+          CHANGELOG=`sed -n '/^== Changelog ==$/,/^== /p' readme.txt | sed -n "/^= $RELEASE_VERSION =$/,/^= /p" | sed '1d;$d' | sed '/./,$!d'`
 
           # Convert a multiline string to single lines (https://github.community/t/set-output-truncates-multiline-strings/16852/5)
           CHANGELOG="${CHANGELOG//'%'/'%25'}"

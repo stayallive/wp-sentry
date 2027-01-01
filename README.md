@@ -23,7 +23,8 @@ This plugin requires PHP `7.2`+ but urges users to use a PHP version that is not
 - Version [`2.x`](https://github.com/stayallive/wp-sentry/tree/2.x) of the wp-sentry plugin uses the [`1.x`](https://github.com/getsentry/sentry-php/tree/1.x) version of the official Sentry PHP SDK.
 - Version [`3.x`](https://github.com/stayallive/wp-sentry/tree/3.x) of the wp-sentry plugin uses the [`2.x`](https://github.com/getsentry/sentry-php/tree/2.x) version of the official Sentry PHP SDK.
 - Version [`4.x`](https://github.com/stayallive/wp-sentry/tree/4.x), [`5.x`](https://github.com/stayallive/wp-sentry/tree/5.x), & [`6.x`](https://github.com/stayallive/wp-sentry/tree/6.x) of the wp-sentry plugin uses the [`3.x`](https://github.com/getsentry/sentry-php/tree/3.x) version of the official Sentry PHP SDK.
-- Version [`7.x`](https://github.com/stayallive/wp-sentry/tree/master)+ of the wp-sentry plugin uses the [`4.x`](https://github.com/getsentry/sentry-php/tree/master) version of the official Sentry PHP SDK.
+- Version [`7.x`](https://github.com/stayallive/wp-sentry/tree/v7.21.0) & [`8.x`](https://github.com/stayallive/wp-sentry/tree/v8.12.1) of the wp-sentry plugin uses the [`4.x`](https://github.com/getsentry/sentry-php/tree/4.x) version of the official Sentry PHP SDK.
+- Version [`9.x`](https://github.com/stayallive/wp-sentry/tree/master) of the wp-sentry plugin uses the [`5.x`](https://github.com/getsentry/sentry-php/tree/master) version of the official Sentry PHP SDK.
 
 ## Usage
 
@@ -95,7 +96,7 @@ define('WP_SENTRY_BROWSER_FRONTEND_ENABLED', true); // Add the JavaScript tracke
 
 #### `WP_SENTRY_SEND_DEFAULT_PII`
 
-If this flag is enabled, certain personally identifiable information is added by active integrations. Without this flag they are never added to the event, to begin with.
+If this flag is enabled, certain personally identifiable information is added by active integrations. Without this flag the IP address, cookies, name and email address are not added to the event, to begin with. The WordPress user ID, the URL and submitted form data are sent in both cases.
 
 If possible, it’s recommended to turn on this feature and use the server side PII stripping to remove the values instead.
 
@@ -103,7 +104,9 @@ When enabled the current logged in user, IP address and cookies will be added to
 
 This applies to both the PHP and the Browser SDK, except that the Browser SDK does not add cookies to events. If you need more control over what the Browser SDK collects you can set the [`dataCollection`](https://docs.sentry.io/platforms/javascript/configuration/options/#dataCollection) option with the [`wp_sentry_public_options`](#wp_sentry_public_options-array) filter, this replaces the defaults of this plugin.
 
-**Note:** Values that look sensitive, like passwords and tokens, are always filtered by the Sentry PHP SDK. If you need more control you can use the [`data_collection`](https://docs.sentry.io/platforms/php/configuration/options/) option with the [`wp_sentry_options`](#wp_sentry_options) filter.
+**Note:** The Sentry PHP SDK filters values with a name that looks sensitive, like `password` and `token`. This does not find private data with a different name, use the [`wp_sentry_before_send`](#wp_sentry_before_send) filter to remove that.
+
+**Note:** If you need more control over what the PHP SDK collects, use the [`wp_sentry_options`](#wp_sentry_options) filter and change a single setting with `$options->getDataCollection()`, for example `$options->getDataCollection()->setFrameContextLines( 3 )`. Do not use `$options->setDataCollection()`, this replaces the defaults of this plugin and sends the IP address and cookies even if this flag is not enabled.
 
 ```php
 define( 'WP_SENTRY_SEND_DEFAULT_PII', true );
@@ -193,7 +196,7 @@ define( 'WP_SENTRY_BROWSER_TRACES_SAMPLE_RATE', 0.3 ); // tracesSampleRate
 
 **Note:** Do not set this constant or set the sample rate to `0.0` to disable the JavaScript performance tracing.
 
-**Note:** This plugin sets the `traceLifecycle` option to `static` because every page load would be called `Pageload` in Sentry with the default (`stream`) of the Browser SDK. If you use the `beforeSendSpan` option you need to wrap your callback with `Sentry.withStaticSpan()`. You can use the [`wp_sentry_public_options`](#wp_sentry_public_options-array) filter to set `traceLifecycle` to `stream` if you do want to use span streaming.
+**Note:** This plugin sets the `traceLifecycle` option to `static` because every page load would be called `Pageload` in Sentry with the default (`stream`) of the Browser SDK. You can use the [`wp_sentry_public_options`](#wp_sentry_public_options-array) filter to set `traceLifecycle` to `stream` if you do want to use span streaming.
 
 #### `WP_SENTRY_BROWSER_REPLAYS_SESSION_SAMPLE_RATE` (Browser)
 

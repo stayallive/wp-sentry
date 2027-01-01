@@ -54,30 +54,74 @@ To track Browser (JavaScript) errors add this snippet to your `wp-config.php` an
 
 _You can find more information and the full documentation: [here](https://github.com/stayallive/wp-sentry/tree/v8.12.1#configuration). The above are the basics._
 
+== Upgrade Notice ==
+
+= 9.0.0 =
+Major update. Custom code that uses Sentry (in your theme, a plugin or wp-config.php) can crash your site or send private data after this update. Read the changelog first. Did you only add WP_SENTRY_* settings to wp-config.php? Then you can update.
+
 == Changelog ==
 = 9.0.0 =
 
-This version updates the Sentry PHP SDK to version 5 and the Sentry Browser SDK to version 11. If you only use the constants to configure this plugin there is nothing you need to change.
+**WARNING: this is a major update. Custom code that uses Sentry can crash your site after this update.**
 
-If you use the `\Sentry\*` functions or classes in your own code, please read the [upgrade guide](https://github.com/getsentry/sentry-php/blob/5.0.0/UPGRADE-5.0.md) before you update. Code that calls functions that were removed, like `\Sentry\configureScope()` and `\Sentry\withScope()`, will crash.
+**Do I need to do something?**
 
-If you use the `wp_sentry_public_options` filter, the `wp_sentry_hook` function or the `Sentry` object in your own JavaScript, please read the [migration guides](https://github.com/getsentry/sentry-javascript/blob/11.30.0/MIGRATION.md) for version 9, 10 and 11 of the Browser SDK too.
+* You only added a DSN and other `WP_SENTRY_*` settings to your `wp-config.php`: you can update, your settings keep working. Do read "What changes in Sentry" below. If you use `WP_SENTRY_CLIENTBUILDER_CALLBACK` you have custom code
+* You, your developer, your theme or another plugin uses Sentry in PHP or JavaScript code: **do not update before that code is checked** and turn off auto-updates for this plugin until then
+* You do not know: ask the person who built your site or test the update on a copy of your site first
+
+**PHP code that will crash your site, change this before you update**
+
+* `\Sentry\configureScope()`: use `\Sentry\configureIsolationScope()`
+* `\Sentry\withScope()`: use `\Sentry\withIsolationScope()`
+* `new \Sentry\State\Scope`: use `new \Sentry\State\IsolationScope`
+* `\Sentry\SentrySdk::getCurrentHub()`: use the `\Sentry\*` functions
+* `$options->setSendDefaultPii()`: use the `WP_SENTRY_SEND_DEFAULT_PII` constant
+* `$options->setEnableLogs()` and `$options->setEnableTracing()`: remove these calls
+* `$options->setContextLines()`: use `$options->getDataCollection()->setFrameContextLines()`
+* `$options->setSpotlightUrl()`: use `$options->enableSpotlight()`
+* `$clientBuilder->setLogger()`: use `$clientBuilder->getOptions()->setLogger()`
+* **This list is not complete**, read the [PHP upgrade guide](https://github.com/getsentry/sentry-php/blob/5.0.0/UPGRADE-5.0.md), especially if you use custom integrations, event processors, metrics or Monolog
+* A second copy of the Sentry PHP SDK on the same site (in a theme, plugin or Composer setup) is not supported and can crash your site, remove it before you update. If an older copy is loaded first this plugin turns itself off and shows a notice, if it is loaded later your site can still crash
+
+**Code that stops working without an error, this can send private data to Sentry**
+
+* PHP: `$options->setMaxRequestBodySize( 'none' )` is ignored and **form data will be sent**, use `'never'`
+* PHP: event processors are not called anymore for logs, metrics and check-ins, use the `before_send_log`, `before_send_metric` and `before_send_check_in` options
+* PHP: exceptions now have the level `error` in the `wp_sentry_before_send` filter, before the level was `null`. Check your filter if it uses `$event->getLevel()` and compare levels with `isEqualTo()`, `===` never worked
+* JavaScript: `sendDefaultPii` is ignored, use `dataCollection`. By default this follows the `WP_SENTRY_SEND_DEFAULT_PII` constant
+* JavaScript: returning `null` from `beforeSendSpan` does not drop the span anymore, use `ignoreSpans`
+* JavaScript: `Sentry.getCurrentHub()`, `Sentry.captureUserFeedback()` and `Sentry.inboundFiltersIntegration()` were removed. If you use one of these in `wp_sentry_hook` **no JavaScript errors are reported at all**
+* JavaScript: read the [migration guides](https://github.com/getsentry/sentry-javascript/blob/11.30.0/MIGRATION.md) for version 9, 10 and 11 if you use the `wp_sentry_public_options` filter, the `wp_sentry_hook` function or the `Sentry` object
+
+**What changes in Sentry for everyone**
+
+* The IP address of visitors is not stored anymore for JavaScript events unless `WP_SENTRY_SEND_DEFAULT_PII` is enabled
+* PHP events: values with a name that contains a word like `password`, `token`, `key`, `auth` or `session` are replaced with `[Filtered]`. This also hides harmless values, like `author`, and it does not find private data with a different name
+* PHP events: WordPress login cookies are now filtered when `WP_SENTRY_SEND_DEFAULT_PII` is enabled, and more headers with the IP address of the visitor are filtered when it is not
+* PHP events: details of uploaded files are not sent anymore and request bodies that cannot be read are sent as `[Filtered]`
+* PHP errors on web requests now have a transaction name, the path of the page is used if there is nothing better. Check your alerts and searches
+* An exception that is captured more than once is sent once. If your code captures an exception and throws it again you only see the first (handled) event
+* PHP traces for responses with status code 301, 305 to 399 and 401 to 403 are not sent anymore, use `$options->setTraceIgnoreStatusCodes( [] )` in the `wp_sentry_options` filter to restore this
+* JavaScript messages now have a stack trace, messages you already know can show up as new issues
+* Uncaught JavaScript errors mark a session as `unhandled` instead of `crashed`, your crash free rate will change
+* `performance.mark()` and `performance.measure()` are not added to JavaScript traces anymore
+* Errors from old browsers are not reported anymore, you need Safari 15, Chrome 80, Edge 80, Firefox 74 or newer
+* If you host Sentry yourself you need version 26.4.2 or newer
+
+**Deprecated, will be removed in version 10.0.0**
+
+* `wp_sentry_safe()` still works, use the `\Sentry\*` functions instead (see [here](https://github.com/stayallive/wp-sentry#capturing-handled-exceptions) for examples). With `WP_DEBUG` enabled every call triggers a deprecation warning, which is also sent to Sentry
+* `\Sentry\State\HubInterface` still works in `wp_sentry_safe()` callbacks
+
+**Other changes**
 
 * Update PHP SDK to version 5.0.0
-* Update Sentry Browser to version 11.30.0, this requires Safari 15, Chrome 80, Edge 80, Firefox 74 or newer and Sentry 26.4.2 or newer if you self-host, older browsers will not report errors anymore
-* The Browser SDK now only allows Sentry to store the IP address of visitors when `WP_SENTRY_SEND_DEFAULT_PII` is enabled, before the IP address was always stored
-* The `sendDefaultPii` option of the Browser SDK was replaced by `dataCollection`, by default this follows the `WP_SENTRY_SEND_DEFAULT_PII` constant
-* Uncaught JavaScript errors mark the session as `unhandled` instead of `crashed`, this can change the crash free rate you see in Sentry
-* JavaScript messages now include a stack trace, this can create new issues for messages that were already known in Sentry
+* Update Sentry Browser to version 11.30.0
+* The `WP_SENTRY_ENABLE_LOGS` constant has no effect anymore. If your code uses `\Sentry\logger()` the logs are always sent, also if you never enabled them
+* The `traceparent` meta tag is not added to pages anymore, `sentry-trace` and `baggage` are still there
+* Filter sensitive values in the query string of outgoing HTTP requests
 * Fix JavaScript error when the Sentry Browser SDK was blocked, for example by an ad blocker
-* The `wp_sentry_safe()` function is deprecated and will be removed in version 10.0.0, it still works but triggers a deprecation warning when `WP_DEBUG` is enabled, use the `\Sentry\*` functions directly instead (see [here](https://github.com/stayallive/wp-sentry#capturing-handled-exceptions) for examples)
-* The `\Sentry\State\HubInterface` was removed from the PHP SDK, this plugin still provides it for existing `wp_sentry_safe()` callbacks but it is deprecated and will also be removed in version 10.0.0
-* The `WP_SENTRY_ENABLE_LOGS` constant has no effect anymore, logs are sent when you use `\Sentry\logger()`
-* Sensitive values (like passwords and tokens) in headers, cookies, query strings, request bodies and stack traces are now always filtered
-* Traces for responses with status code 301, 401 and 403 are not sent anymore, use `$options->setTraceIgnoreStatusCodes([])` with the `wp_sentry_options` filter to restore this
-* Exceptions now have the level `error` in the `wp_sentry_before_send` filter, before the level was `null`, check your filter if it uses `$event->getLevel()`
-* Capturing the same exception more than once now sends a single event
-* Running a second copy of the Sentry PHP SDK on the same site is not supported, the plugin disables itself with a notice when it detects an older version was loaded first
 
 = 8.12.1 =
 
